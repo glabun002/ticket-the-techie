@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HOODS } from '../game/constants';
 import { supabase } from '../lib/supabase';
 import { type Board, fetchBoard, watchBoard } from '../net/scores';
@@ -8,13 +8,20 @@ interface Props {
   /** Highlight rows matching the round just played. */
   mine?: { initials: string; score: number } | null;
   onClose?: () => void;
+  /** Change this to force a refetch, e.g. when this round's scores have just been posted. */
+  refresh?: unknown;
 }
 
 const accentFor = (name: string) => HOODS.find((h) => h.name === name)?.accent ?? '#ff7a1a';
 
-export function Leaderboard({ mine, onClose }: Props) {
+export function Leaderboard({ mine, onClose, refresh: refreshKey }: Props) {
   const [board, setBoard] = useState<Board | null>(null);
   const [status, setStatus] = useState<'loading' | 'live' | 'offline'>(supabase ? 'loading' : 'offline');
+
+  // A brand-new postgres_changes subscription can miss an insert made while it is still
+  // warming up, so the caller can also ask for a refetch directly.
+  const reload = useRef<() => void>(() => {});
+  useEffect(() => reload.current(), [refreshKey]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -35,6 +42,7 @@ export function Leaderboard({ mine, onClose }: Props) {
       window.clearTimeout(timer);
       timer = window.setTimeout(load, 200);
     };
+    reload.current = refresh;
     void load();
     const stop = watchBoard(refresh);
     return () => {

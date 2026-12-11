@@ -39,15 +39,29 @@ export function joinRoom(code: string, me: { id: string; initials: string }, on:
     if (subscribed) void state.track({ role: 'pad', id: me.id, initials, joinedAt });
   };
 
+  // The seat arrives two ways: the host's presence payload, and its once-a-second round broadcast.
+  let seat: Seat = { slot: null, hostPresent: false };
+  const setSeat = (next: Seat) => {
+    if (next.slot === seat.slot && next.hostPresent === seat.hostPresent) return;
+    seat = next;
+    on.onSeat(seat);
+  };
+
   state
     .on('presence', { event: 'sync' }, () => {
       const host = (state.presenceState<Presence>().host ?? []).find((m) => m.role === 'host') as
         | HostPresence
         | undefined;
-      const slot = host?.seats?.[me.id];
-      on.onSeat({ hostPresent: !!host, slot: typeof slot === 'number' ? slot : null });
+      if (!host) return setSeat({ hostPresent: false, slot: null });
+      const slot = host.seats?.[me.id];
+      setSeat({ hostPresent: true, slot: typeof slot === 'number' ? slot : seat.slot });
     })
-    .on('broadcast', { event: 'round' }, ({ payload }) => on.onRound(payload as RoundMsg))
+    .on('broadcast', { event: 'round' }, ({ payload }) => {
+      const msg = payload as RoundMsg;
+      const slot = msg.seats?.[me.id];
+      if (typeof slot === 'number') setSeat({ hostPresent: true, slot });
+      on.onRound(msg);
+    })
     .subscribe((status) => {
       subscribed = status === 'SUBSCRIBED';
       on.onStatus(subscribed);

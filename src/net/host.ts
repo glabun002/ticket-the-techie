@@ -113,6 +113,7 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       phase: game.phase,
       timeLeft: Math.ceil(game.timeLeft),
       scores: Object.fromEntries(game.players.map((p) => [p.id, p.score])),
+      seats: Object.fromEntries(seats),
     };
     void state.send({ type: 'broadcast', event: 'round', payload: msg });
   }, 50);

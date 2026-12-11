@@ -27,6 +27,8 @@ export interface RoundMsg {
   phase: Phase;
   timeLeft: number;
   scores: Record<string, number>;
+  /** The seating chart again, so a phone gets its seat even if a presence update is slow to arrive. */
+  seats: Record<string, number>;
 }
 
 /** Four-letter San Francisco words: streets, landmarks, weather. Easy to shout across a room. */

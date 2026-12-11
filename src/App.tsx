@@ -159,7 +159,10 @@ export default function App() {
               menuLabel={party ? 'Back to the lobby' : 'Change initials or beat'}
               onCitation={() => void downloadCitation(result, party)}
             />
-            <Leaderboard mine={result.mode === 'solo' ? { initials: result.initials, score: result.score } : null} />
+            <Leaderboard
+              mine={result.mode === 'solo' ? { initials: result.initials, score: result.score } : null}
+              refresh={saved}
+            />
           </div>
         </div>
       )}
