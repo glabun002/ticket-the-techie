@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { attachInput } from '../game/input';
 import { renderGame } from '../game/render';
 import { stepGame } from '../game/sim';
 import { setView, summarize } from '../game/sim/state';
@@ -29,6 +30,7 @@ export function GameCanvas({ game, onRoundOver }: Props) {
     resize();
     window.addEventListener('resize', resize);
     if (game.vehicles.length === 0) seedTraffic(game);
+    const detachInput = attachInput(canvas, game, () => {});
 
     let raf = 0;
     let last = performance.now();
@@ -47,6 +49,7 @@ export function GameCanvas({ game, onRoundOver }: Props) {
 
     return () => {
       cancelAnimationFrame(raf);
+      detachInput();
       window.removeEventListener('resize', resize);
     };
   }, [game]);

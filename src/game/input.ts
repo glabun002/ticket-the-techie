@@ -1,0 +1,67 @@
+import { DRAG_FULL_PX, MAX_AIM_ANGLE, MIN_DRAG_PX } from './constants';
+import { clamp } from './sim/state';
+import { tossTicket } from './sim/tickets';
+import type { Aim, Game } from './types';
+
+/** A drag shorter than this many ms counts as a flick and gets a little extra carry. */
+const FLICK_MS = 220;
+
+/**
+ * Drag up (or flick) anywhere on the canvas to aim; release to toss.
+ * Power is measured in CSS pixels so 100% is always a 160px drag, on any screen.
+ */
+export function attachInput(canvas: HTMLCanvasElement, g: Game, onGesture: () => void) {
+  let start: { x: number; y: number; t: number; id: number } | null = null;
+
+  const read = (e: PointerEvent): Aim | null => {
+    if (!start) return null;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    const len = Math.hypot(dx, dy);
+    if (len < MIN_DRAG_PX || dy > -4) return null;
+    return {
+      angle: clamp(Math.atan2(dx, -dy), -MAX_AIM_ANGLE, MAX_AIM_ANGLE),
+      power: clamp(len / DRAG_FULL_PX, 0, 1),
+    };
+  };
+
+  const down = (e: PointerEvent) => {
+    onGesture();
+    if (g.phase !== 'playing') return;
+    start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    g.aim = null;
+  };
+
+  const move = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return;
+    g.aim = g.phase === 'playing' ? read(e) : null;
+  };
+
+  const up = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return;
+    const aim = read(e);
+    if (aim) {
+      const flick = performance.now() - start.t < FLICK_MS;
+      tossTicket(g, flick ? { ...aim, power: Math.min(1, aim.power * 1.2 + 0.06) } : aim);
+    }
+    start = null;
+    g.aim = null;
+  };
+
+  const cancel = () => {
+    start = null;
+    g.aim = null;
+  };
+
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', cancel);
+  return () => {
+    canvas.removeEventListener('pointerdown', down);
+    canvas.removeEventListener('pointermove', move);
+    canvas.removeEventListener('pointerup', up);
+    canvas.removeEventListener('pointercancel', cancel);
+  };
+}

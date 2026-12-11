@@ -2,6 +2,7 @@ import { NEAR_LIGHT_Y } from '../constants';
 import type { Game } from '../types';
 import { drawBackdrop } from './backdrop';
 import { drawNearLight, nearLightXs } from './street';
+import { drawAim, drawCart, drawLitter, drawTickets } from './toss';
 import { drawVehicle } from './vehicles';
 
 export function renderGame(ctx: CanvasRenderingContext2D, g: Game, dpr: number) {
@@ -15,4 +16,9 @@ export function renderGame(ctx: CanvasRenderingContext2D, g: Game, dpr: number) 
   for (const v of sorted) if (v.y < NEAR_LIGHT_Y) drawVehicle(ctx, v, g.clock);
   for (const x of nearLightXs(w)) drawNearLight(ctx, x, w, g.clock);
   for (const v of sorted) if (v.y >= NEAR_LIGHT_Y) drawVehicle(ctx, v, g.clock);
+
+  drawLitter(ctx, g);
+  drawCart(ctx, g);
+  drawAim(ctx, g);
+  drawTickets(ctx, g);
 }

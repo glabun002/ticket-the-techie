@@ -16,7 +16,7 @@ type Ctx = CanvasRenderingContext2D;
 /** Near-side streetlight positions: kept toward the edges so the throwing lane stays clear. */
 export function nearLightXs(W: number): number[] {
   const xs = [30, W - 30];
-  for (let x = 30 + 390; x < W - 230; x += 390) xs.push(x);
+  for (let x = 30 + 390; x < W - 230; x += 390) if (Math.abs(x - W / 2) > 170) xs.push(x);
   return xs;
 }
 
