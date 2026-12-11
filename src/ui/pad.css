@@ -1,0 +1,286 @@
+/* Phone controller. --me is the player's neon color, set inline. */
+
+.pad {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: radial-gradient(120% 70% at 50% 100%, color-mix(in srgb, var(--me) 26%, #120d24), #120d24 72%);
+  color: var(--paper);
+  /* Lock mobile Safari: no scroll, no pull-to-refresh, no text selection or callouts. */
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pad-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) 14px 6px;
+}
+
+.pad-room {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 247, 234, 0.65);
+}
+
+.pad-room b {
+  display: block;
+  font: 900 20px ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: var(--paper);
+}
+
+.pad-name {
+  width: 86px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 3px solid var(--me);
+  background: rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--me) 60%, transparent);
+  color: var(--me);
+  font: 900 22px ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pad-score {
+  text-align: right;
+  font-size: 26px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.pad-status {
+  margin: 2px 14px 0;
+  min-height: 18px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 247, 234, 0.75);
+}
+
+/* ---------- Launcher ---------- */
+
+.pad-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  touch-action: none;
+}
+
+/* The launch point sits 22% above the bottom edge, clear of the iOS home-swipe bar. */
+.pad-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  border-top: 1px dashed rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.pad-ticket {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  width: 54px;
+  height: 84px;
+  transform: translate(-50%, 50%);
+  border: 3px solid #b84a00;
+  border-radius: 8px;
+  background: var(--ticket);
+  box-shadow: 0 0 30px var(--me);
+  pointer-events: none;
+}
+
+.pad-ticket::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 9px;
+  height: 12px;
+  border-radius: 3px;
+  background: #fff4e0;
+}
+
+.pad-ticket::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 33px;
+  height: 4px;
+  border-radius: 2px;
+  background: #7a2f00;
+  box-shadow: 0 11px 0 #7a2f00, 0 22px 0 #7a2f00;
+}
+
+.pad-ticket.fly {
+  animation: pad-fly 0.45s cubic-bezier(0.3, 0.6, 0.4, 1) forwards;
+}
+
+@keyframes pad-fly {
+  to {
+    transform: translate(-50%, 50%) translateY(-90vh) rotate(260deg) scale(0.5);
+    opacity: 0;
+  }
+}
+
+.pad-arrow {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  width: 0;
+  border-left: 4px dashed var(--me);
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 0 6px var(--me));
+  pointer-events: none;
+}
+
+.pad-ring {
+  position: absolute;
+  left: -27px;
+  top: -25px;
+  width: 50px;
+  height: 50px;
+  border: 4px dashed var(--me);
+  border-radius: 50%;
+}
+
+.pad-power {
+  position: absolute;
+  left: -42px;
+  top: -56px;
+  width: 80px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--me);
+}
+
+.pad-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(22% - 78px);
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(255, 247, 234, 0.55);
+  pointer-events: none;
+}
+
+/* ---------- Crowd mode ---------- */
+
+.pad-crowd {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 24px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.pad-crowd-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.pad-crowd-copy {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(255, 247, 234, 0.75);
+}
+
+.horn {
+  width: min(64vw, 280px);
+  aspect-ratio: 1;
+  border: 6px solid #cfe9ff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #7fb4dd, #2c5a86);
+  box-shadow: 0 10px 0 #17324d, 0 0 40px rgba(207, 233, 255, 0.5);
+  color: #fff;
+  font: 900 26px system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  touch-action: none;
+}
+
+.horn small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.horn:active {
+  transform: translateY(8px);
+  box-shadow: 0 2px 0 #17324d, 0 0 60px rgba(207, 233, 255, 0.8);
+}
+
+/* ---------- Impact feedback ---------- */
+
+.pad-flash {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 20px;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: pad-flash 0.75s ease-out forwards;
+}
+
+.pad-flash.hit,
+.pad-flash.snag {
+  background: color-mix(in srgb, var(--me) 55%, transparent);
+}
+
+.pad-flash.tow {
+  background: rgba(255, 209, 102, 0.7);
+}
+
+.pad-flash.muni {
+  background: rgba(255, 60, 50, 0.7);
+}
+
+.pad-flash.miss {
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@keyframes pad-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

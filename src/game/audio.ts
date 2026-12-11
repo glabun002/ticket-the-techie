@@ -124,6 +124,10 @@ class Synth {
         this.tone(98.6, 1.1, { vol: 0.14, type: 'triangle' });
         this.tone(82, 1.3, { vol: 0.2, type: 'sawtooth', at: 1.0 });
         break;
+      case 'honk': // one short blast for each crowd-mode tap
+        this.tone(104, 0.42, { vol: 0.22, type: 'sawtooth' });
+        this.tone(104.8, 0.42, { vol: 0.14, type: 'triangle' });
+        break;
       case 'gust':
         this.noise(0.9, { vol: 0.08, from: 300, to: 1100, q: 0.6 });
         break;

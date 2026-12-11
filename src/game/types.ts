@@ -20,6 +20,7 @@ export type SfxName =
   | 'start'
   | 'over'
   | 'foghorn'
+  | 'honk'
   | 'gust';
 
 export interface Hood {

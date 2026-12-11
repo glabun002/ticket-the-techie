@@ -1,0 +1,75 @@
+import type { Aim, PadFx } from '../game/types';
+import { supabase } from '../lib/supabase';
+import { type HostPresence, padTopic, type Presence, type RoundMsg, stateTopic } from './room';
+
+export interface Seat {
+  /** 0..7 controller slot, -1 for Crowd Mode, null until the host has seated this phone. */
+  slot: number | null;
+  hostPresent: boolean;
+}
+
+export interface PadHandlers {
+  onSeat: (seat: Seat) => void;
+  onStatus: (online: boolean) => void;
+  onRound: (msg: RoundMsg) => void;
+  onFx: (fx: PadFx) => void;
+}
+
+export interface PadRoom {
+  aim: (aim: Aim) => void;
+  end: () => void;
+  throwNow: (aim: Aim) => void;
+  horn: (taps: number) => void;
+  rename: (initials: string) => void;
+  close: () => void;
+}
+
+/** Phone side of a party room: announce ourselves, learn our seat, stream aim, receive feedback. */
+export function joinRoom(code: string, me: { id: string; initials: string }, on: PadHandlers): PadRoom | null {
+  if (!supabase) return null;
+  const client = supabase;
+  const joinedAt = Date.now();
+  let initials = me.initials;
+  let subscribed = false;
+
+  const state = client.channel(stateTopic(code), { config: { presence: { key: me.id } } });
+  const pad = client.channel(padTopic(code, me.id), { config: { broadcast: { self: false } } });
+
+  const announce = () => {
+    if (subscribed) void state.track({ role: 'pad', id: me.id, initials, joinedAt });
+  };
+
+  state
+    .on('presence', { event: 'sync' }, () => {
+      const host = (state.presenceState<Presence>().host ?? []).find((m) => m.role === 'host') as
+        | HostPresence
+        | undefined;
+      const slot = host?.seats?.[me.id];
+      on.onSeat({ hostPresent: !!host, slot: typeof slot === 'number' ? slot : null });
+    })
+    .on('broadcast', { event: 'round' }, ({ payload }) => on.onRound(payload as RoundMsg))
+    .subscribe((status) => {
+      subscribed = status === 'SUBSCRIBED';
+      on.onStatus(subscribed);
+      announce();
+    });
+
+  pad.on('broadcast', { event: 'fx' }, ({ payload }) => on.onFx(payload as PadFx)).subscribe();
+
+  const send = (event: string, payload: object) => void pad.send({ type: 'broadcast', event, payload });
+
+  return {
+    aim: (aim) => send('aim', aim),
+    end: () => send('end', {}),
+    throwNow: (aim) => send('throw', aim),
+    horn: (taps) => send('horn', { n: taps }),
+    rename: (next) => {
+      initials = next;
+      announce();
+    },
+    close: () => {
+      void client.removeChannel(state);
+      void client.removeChannel(pad);
+    },
+  };
+}
