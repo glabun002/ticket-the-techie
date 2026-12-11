@@ -10,10 +10,10 @@ interface Props {
 }
 
 function rankFor(score: number) {
-  if (score >= 9000) return 'Scourge of Sand Hill Road';
-  if (score >= 6000) return 'Citation Machine';
-  if (score >= 3500) return 'Curb Enforcer';
-  if (score >= 1500) return 'Meter Reader';
+  if (score >= 16000) return 'Scourge of Sand Hill Road';
+  if (score >= 10000) return 'Citation Machine';
+  if (score >= 5000) return 'Curb Enforcer';
+  if (score >= 2000) return 'Meter Reader';
   return 'Trainee, Day One';
 }
 

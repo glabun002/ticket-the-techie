@@ -2,6 +2,7 @@ import { NEAR_LIGHT_Y } from '../constants';
 import type { Game } from '../types';
 import { drawBackdrop } from './backdrop';
 import { drawBubbles } from './bubbles';
+import { drawFog } from './fog';
 import { drawBanner, drawFloaters, drawHud } from './hud';
 import { drawNearLight, nearLightXs } from './street';
 import { drawAim, drawCart, drawLitter, drawTickets } from './toss';
@@ -27,6 +28,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, g: Game, dpr: number) 
   drawLitter(ctx, g);
   drawBubbles(ctx, g);
   drawCart(ctx, g);
+  drawFog(ctx, g);
   drawAim(ctx, g);
   drawTickets(ctx, g);
   drawFloaters(ctx, g);
