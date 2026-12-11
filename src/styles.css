@@ -300,3 +300,24 @@ body {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* ---------- Sound toggle ---------- */
+
+.mute {
+  position: fixed;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(24, 17, 48, 0.7);
+  color: rgba(255, 247, 234, 0.8);
+  font: 700 11px system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.mute[aria-pressed='true'] {
+  color: rgba(255, 247, 234, 0.45);
+}

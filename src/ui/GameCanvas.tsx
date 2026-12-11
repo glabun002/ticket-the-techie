@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { synth } from '../game/audio';
 import { autoToss, DEMO, WARP_SECONDS } from '../game/debug';
 import { attachInput } from '../game/input';
 import { renderGame } from '../game/render';
@@ -31,7 +32,11 @@ export function GameCanvas({ game, onRoundOver }: Props) {
     resize();
     window.addEventListener('resize', resize);
     if (game.vehicles.length === 0) seedTraffic(game);
-    const detachInput = attachInput(canvas, game, () => {});
+    // Browsers keep audio locked until a gesture, so the first touch anywhere unlocks the synth.
+    const unlock = () => synth.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    const detachInput = attachInput(canvas, game, unlock);
 
     let raf = 0;
     let last = performance.now();
@@ -50,6 +55,7 @@ export function GameCanvas({ game, onRoundOver }: Props) {
       stepGame(game, dt);
       if (prev === 'playing' && game.phase === 'over') overRef.current(summarize(game));
       prev = game.phase;
+      for (const sfx of game.sfx) synth.play(sfx);
       game.sfx.length = 0;
       renderGame(ctx, game, dpr);
       raf = requestAnimationFrame(frame);
@@ -59,6 +65,8 @@ export function GameCanvas({ game, onRoundOver }: Props) {
     return () => {
       cancelAnimationFrame(raf);
       detachInput();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
       window.removeEventListener('resize', resize);
     };
   }, [game]);

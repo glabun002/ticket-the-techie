@@ -32,7 +32,7 @@ export function drawFog(c: Ctx, g: Game) {
 
   const img = puff();
   for (const p of g.fog) {
-    c.globalAlpha = p.alpha * g.fogLevel * 0.62;
+    c.globalAlpha = p.alpha * g.fogLevel * 0.85;
     c.drawImage(img, p.x - p.r, p.y - p.r * 0.55, p.r * 2, p.r * 1.1);
   }
 

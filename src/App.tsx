@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { synth } from './game/audio';
 import { DEMO } from './game/debug';
 import { createGame, startRound } from './game/sim/state';
 import type { Game, HoodId, Phase, RoundResult } from './game/types';
@@ -16,6 +17,7 @@ export default function App() {
   const [result, setResult] = useState<RoundResult | null>(null);
   /** Personal best going into the round just played, so the card can announce a new one. */
   const [priorBest, setPriorBest] = useState(best);
+  const [muted, setMuted] = useState(false);
 
   const gameRef = useRef<Game | null>(null);
   if (!gameRef.current) gameRef.current = createGame(prefs.hood);
@@ -41,6 +43,11 @@ export default function App() {
     }
     setResult(round);
     setPhase('over');
+  };
+
+  const toggleMute = () => {
+    synth.setMuted(!muted);
+    setMuted(!muted);
   };
 
   const menu = () => {
@@ -71,6 +78,15 @@ export default function App() {
       {phase === 'over' && result && (
         <ResultsCard result={result} best={priorBest} onAgain={start} onMenu={menu} />
       )}
+      <button
+        className="mute"
+        type="button"
+        aria-pressed={muted}
+        aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+        onClick={toggleMute}
+      >
+        {muted ? 'Sound off' : 'Sound on'}
+      </button>
     </>
   );
 }
