@@ -9,9 +9,12 @@ interface Props {
   onInitials: (value: string) => void;
   onHood: (hood: HoodId) => void;
   onStart: () => void;
+  onBoard: () => void;
+  /** Omitted when Supabase is not configured: party mode needs Realtime. */
+  onParty?: () => void;
 }
 
-export function StartCard({ initials, hood, best, onInitials, onHood, onStart }: Props) {
+export function StartCard({ initials, hood, best, onInitials, onHood, onStart, onBoard, onParty }: Props) {
   const ready = initials.length === 3;
   return (
     <div className="overlay">
@@ -65,6 +68,14 @@ export function StartCard({ initials, hood, best, onInitials, onHood, onStart }:
         <button className="go" type="submit" disabled={!ready}>
           {ready ? 'Start shift' : 'Enter 3 initials'}
         </button>
+        <div className="secondary">
+          <button className="ghost" type="button" onClick={onParty} disabled={!onParty}>
+            Host Party Mode
+          </button>
+          <button className="ghost" type="button" onClick={onBoard}>
+            Leaderboard
+          </button>
+        </div>
         <p className="hint">
           Drag up and release to toss
           {best > 0 ? ` · Your best ${best.toLocaleString()}` : ''}

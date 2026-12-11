@@ -5,6 +5,8 @@ interface Props {
   result: RoundResult;
   /** Personal best before this round. */
   best: number;
+  /** Whether the score reached the shared leaderboard. */
+  saved: 'saving' | 'saved' | 'local';
   onAgain: () => void;
   onMenu: () => void;
 }
@@ -17,11 +19,10 @@ function rankFor(score: number) {
   return 'Trainee, Day One';
 }
 
-export function ResultsCard({ result, best, onAgain, onMenu }: Props) {
+export function ResultsCard({ result, best, saved, onAgain, onMenu }: Props) {
   const accuracy = result.tosses ? Math.round((result.hits / result.tosses) * 100) : 0;
   const isBest = result.score > best;
   return (
-    <div className="overlay">
       <div className="card results">
         <p className="eyebrow">
           Shift over · {hoodById(result.hood).name} · {result.initials}
@@ -66,7 +67,13 @@ export function ResultsCard({ result, best, onAgain, onMenu }: Props) {
         <button className="link" type="button" onClick={onMenu}>
           Change initials or beat
         </button>
+        <p className={`submit-note ${saved}`}>
+          {saved === 'saved'
+            ? 'Posted to the city leaderboard'
+            : saved === 'saving'
+              ? 'Posting to the leaderboard...'
+              : 'Not posted: score kept on this device'}
+        </p>
       </div>
-    </div>
   );
 }
