@@ -1,0 +1,127 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { crowdGust, MAX_PLAYERS, NEON, playerThrow, setPlayerAim, syncPlayers } from '../game/sim/party';
+import type { Aim, Game } from '../game/types';
+import { supabase } from '../lib/supabase';
+import { cleanInitials } from '../ui/storage';
+import { type PadPresence, padTopic, type Presence, type RoundMsg, stateTopic } from './room';
+
+export interface RosterEntry {
+  id: string;
+  initials: string;
+  /** 0..7 for a controller, -1 for Crowd Mode. */
+  slot: number;
+  color: string | null;
+}
+
+/**
+ * Host side of a party room. Seats the first 8 phones as controllers (the rest
+ * become the crowd), feeds their aim and throws into the game, and sends hit
+ * feedback and round state back. Returns a function that tears it all down.
+ */
+export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntry[]) => void): () => void {
+  if (!supabase) return () => {};
+  const client = supabase;
+  const seats = new Map<string, number>();
+  const pads = new Map<string, RealtimeChannel>();
+  let subscribed = false;
+
+  const state = client.channel(stateTopic(code), { config: { presence: { key: 'host' } } });
+  const announce = () => {
+    if (subscribed) void state.track({ role: 'host', seats: Object.fromEntries(seats) });
+  };
+
+  const openPad = (id: string) => {
+    const channel = client
+      .channel(padTopic(code, id), { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'aim' }, ({ payload }) => setPlayerAim(game, id, payload as Aim))
+      .on('broadcast', { event: 'end' }, () => setPlayerAim(game, id, null))
+      .on('broadcast', { event: 'throw' }, ({ payload }) => playerThrow(game, id, payload as Aim))
+      .on('broadcast', { event: 'horn' }, ({ payload }) => crowdGust(game, (payload as { n?: number })?.n ?? 0));
+    channel.subscribe();
+    pads.set(id, channel);
+  };
+
+  const freeSlot = () => {
+    const taken = new Set(seats.values());
+    for (let s = 0; s < MAX_PLAYERS; s++) if (!taken.has(s)) return s;
+    return -1;
+  };
+
+  const sync = () => {
+    // Presence payloads come from other browsers: keep only well-formed phones, oldest first.
+    const phones = Object.values(state.presenceState<Presence>())
+      .flat()
+      .filter((m): m is (typeof m) & PadPresence => m.role === 'pad' && typeof m.id === 'string')
+      .sort((a, b) => (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0));
+    const present = new Map(phones.map((m) => [m.id, m]));
+
+    let changed = false;
+    for (const id of [...seats.keys()]) {
+      if (present.has(id)) continue;
+      seats.delete(id);
+      const channel = pads.get(id);
+      if (channel) void client.removeChannel(channel);
+      pads.delete(id);
+      changed = true;
+    }
+    for (const id of present.keys()) {
+      if (!seats.has(id)) {
+        seats.set(id, freeSlot());
+        openPad(id);
+        changed = true;
+      } else if (seats.get(id) === -1) {
+        // A controller left: promote the longest-waiting crowd member into the free seat.
+        const slot = freeSlot();
+        if (slot >= 0) {
+          seats.set(id, slot);
+          changed = true;
+        }
+      }
+    }
+    if (changed) announce();
+
+    const roster: RosterEntry[] = [...present.values()].map((m) => {
+      const slot = seats.get(m.id) ?? -1;
+      return {
+        id: m.id,
+        initials: cleanInitials(String(m.initials ?? '')) || 'SFM',
+        slot,
+        color: slot >= 0 ? NEON[slot] : null,
+      };
+    });
+    syncPlayers(game, roster);
+    onRoster(roster);
+  };
+
+  state.on('presence', { event: 'sync' }, sync).subscribe((status) => {
+    subscribed = status === 'SUBSCRIBED';
+    announce();
+  });
+
+  // Outbound: per-phone hit feedback as it happens, round state once a second.
+  let lastPhase = game.phase;
+  let lastRound = 0;
+  const timer = window.setInterval(() => {
+    for (const fx of game.padFx.splice(0)) {
+      void pads.get(fx.player)?.send({ type: 'broadcast', event: 'fx', payload: fx });
+    }
+    const now = performance.now();
+    if (!subscribed || (game.phase === lastPhase && now - lastRound < 1000)) return;
+    lastPhase = game.phase;
+    lastRound = now;
+    const msg: RoundMsg = {
+      phase: game.phase,
+      timeLeft: Math.ceil(game.timeLeft),
+      scores: Object.fromEntries(game.players.map((p) => [p.id, p.score])),
+    };
+    void state.send({ type: 'broadcast', event: 'round', payload: msg });
+  }, 50);
+
+  return () => {
+    window.clearInterval(timer);
+    for (const channel of pads.values()) void client.removeChannel(channel);
+    void client.removeChannel(state);
+    syncPlayers(game, []);
+    onRoster([]);
+  };
+}

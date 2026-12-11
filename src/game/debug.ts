@@ -1,3 +1,4 @@
+import { cleanRoomCode } from '../net/room';
 import { MAX_RANGE, MIN_RANGE } from './constants';
 import { wiperAnchor } from './sim/hit';
 import { clamp } from './sim/state';
@@ -10,11 +11,14 @@ import type { Game } from './types';
  * stripped from production builds (every call site is behind import.meta.env.DEV):
  *   ?demo      start a round immediately with an autoplayer
  *   ?warp=12   fast-forward the simulation 12 seconds before the first frame
+ *   ?host=KARL open the party lobby with a fixed room code; add &go to start once a phone joins
  */
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 
 export const DEMO = params.has('demo');
 export const WARP_SECONDS = Number(params.get('warp')) || 0;
+export const HOST_CODE = cleanRoomCode(params.get('host') ?? '');
+export const AUTO_GO = params.has('go');
 
 /** Toss at the first parked, unticketed techie. Deliberately ignores wind. */
 export function autoToss(g: Game) {

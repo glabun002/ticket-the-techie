@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { synth } from './game/audio';
-import { DEMO } from './game/debug';
+import { AUTO_GO, DEMO, HOST_CODE } from './game/debug';
 import { createGame, startRound } from './game/sim/state';
 import type { Game, HoodId, Phase, RoundResult } from './game/types';
-import { ensureUser } from './lib/supabase';
-import { submitScores } from './net/scores';
+import { ensureUser, supabase } from './lib/supabase';
+import { hostRoom, type RosterEntry } from './net/host';
+import { makeRoomCode } from './net/room';
+import { type ScoreEntry, submitScores } from './net/scores';
 import { GameCanvas } from './ui/GameCanvas';
 import { Leaderboard } from './ui/Leaderboard';
+import { PartyLobby } from './ui/PartyLobby';
 import { ResultsCard } from './ui/ResultsCard';
 import { StartCard } from './ui/StartCard';
 import { loadBest, loadPrefs, saveBest, savePrefs } from './ui/storage';
@@ -25,6 +28,9 @@ export default function App() {
   const [saved, setSaved] = useState<Saved>('local');
   const [showBoard, setShowBoard] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** Room code while hosting party mode, otherwise null. */
+  const [party, setParty] = useState<string | null>(import.meta.env.DEV && HOST_CODE ? HOST_CODE : null);
+  const [roster, setRoster] = useState<RosterEntry[]>([]);
 
   const gameRef = useRef<Game | null>(null);
   if (!gameRef.current) gameRef.current = createGame(prefs.hood);
@@ -35,38 +41,60 @@ export default function App() {
     void ensureUser();
   }, []);
 
+  // Hosting: open the room's Realtime channels for as long as party mode is on.
+  useEffect(() => {
+    if (!party) return;
+    game.mode = 'party';
+    const close = hostRoom(party, game, setRoster);
+    return () => {
+      close();
+      game.mode = 'solo';
+    };
+  }, [party, game]);
+
   const pickHood = (next: HoodId) => {
     setHood(next);
     game.hood = next; // repaint the street behind the card right away
   };
 
   const start = () => {
-    savePrefs({ initials, hood });
-    startRound(game, initials, hood);
+    if (party) {
+      startRound(game, 'SFM', hood, 'party');
+    } else {
+      savePrefs({ initials, hood });
+      startRound(game, initials, hood);
+    }
     setResult(null);
     setShowBoard(false);
     setPhase('playing');
   };
 
   const finish = (round: RoundResult) => {
-    setPriorBest(best);
-    if (round.score > best) {
-      setBest(round.score);
-      saveBest(round.score);
-    }
     setResult(round);
     setPhase('over');
 
+    let entries: ScoreEntry[];
+    if (round.mode === 'party') {
+      // The big screen posts one row per phone that scored.
+      entries = round.players
+        .filter((p) => p.score > 0)
+        .map((p) => ({ initials: p.initials, hood: round.hood, score: p.score, hits: p.hits }));
+    } else {
+      setPriorBest(best);
+      if (round.score > best) {
+        setBest(round.score);
+        saveBest(round.score);
+      }
+      entries = round.score > 0 ? [{ initials: round.initials, hood: round.hood, score: round.score, hits: round.hits }] : [];
+    }
+
     // Dev autoplayer rounds and empty rounds never reach the shared leaderboard.
-    const demo = import.meta.env.DEV && DEMO;
-    if (demo || round.score <= 0) {
+    if ((import.meta.env.DEV && DEMO) || entries.length === 0) {
       setSaved('local');
       return;
     }
     setSaved('saving');
-    void submitScores([{ initials: round.initials, hood: round.hood, score: round.score, hits: round.hits }]).then(
-      (ok) => setSaved(ok ? 'saved' : 'local'),
-    );
+    void submitScores(entries).then((ok) => setSaved(ok ? 'saved' : 'local'));
   };
 
   const toggleMute = () => {
@@ -80,16 +108,18 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (import.meta.env.DEV && DEMO) {
+    if (!import.meta.env.DEV) return;
+    if (DEMO && phase === 'attract' && !party && !result) {
       startRound(game, 'DEV', game.hood);
       setPhase('playing');
     }
-  }, [game]);
+    if (AUTO_GO && party && phase === 'attract' && !result && roster.some((r) => r.slot >= 0)) start();
+  });
 
   return (
     <>
       <GameCanvas game={game} onRoundOver={finish} />
-      {phase === 'attract' && !showBoard && (
+      {phase === 'attract' && !party && !showBoard && (
         <StartCard
           initials={initials}
           hood={hood}
@@ -98,20 +128,36 @@ export default function App() {
           onHood={pickHood}
           onStart={start}
           onBoard={() => setShowBoard(true)}
+          onParty={supabase ? () => setParty(makeRoomCode()) : undefined}
         />
       )}
-      {phase === 'attract' && showBoard && (
+      {phase === 'attract' && !party && showBoard && (
         <div className="overlay">
           <div className="cards">
             <Leaderboard onClose={() => setShowBoard(false)} />
           </div>
         </div>
       )}
+      {phase === 'attract' && party && (
+        <PartyLobby code={party} hood={hood} roster={roster} onStart={start} onExit={() => setParty(null)} />
+      )}
+      {phase === 'playing' && party && (
+        <div className="room-badge">
+          Join room <b>{party}</b>
+        </div>
+      )}
       {phase === 'over' && result && (
         <div className="overlay">
           <div className="cards">
-            <ResultsCard result={result} best={priorBest} saved={saved} onAgain={start} onMenu={menu} />
-            <Leaderboard mine={{ initials: result.initials, score: result.score }} />
+            <ResultsCard
+              result={result}
+              best={priorBest}
+              saved={saved}
+              onAgain={start}
+              onMenu={menu}
+              menuLabel={party ? 'Back to the lobby' : 'Change initials or beat'}
+            />
+            <Leaderboard mine={result.mode === 'solo' ? { initials: result.initials, score: result.score } : null} />
           </div>
         </div>
       )}

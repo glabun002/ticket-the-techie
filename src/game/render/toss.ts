@@ -110,10 +110,10 @@ function drawRing(c: Ctx, g: Game, aim: Aim, p: Player | null) {
 }
 
 export function drawAim(c: Ctx, g: Game) {
-  if (g.phase !== 'playing') return;
   if (g.mode === 'party') {
-    for (const p of g.players) if (p.aim) drawRing(c, g, p.aim, p);
-  } else if (g.aim) {
+    // Rings also show in the lobby, so players can see their phone is connected before the shift.
+    if (g.phase !== 'over') for (const p of g.players) if (p.aim) drawRing(c, g, p.aim, p);
+  } else if (g.phase === 'playing' && g.aim) {
     drawRing(c, g, g.aim, null);
   }
 }

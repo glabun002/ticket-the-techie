@@ -1,0 +1,129 @@
+/* ---------- Host lobby ---------- */
+
+.lobby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  width: min(560px, 100%);
+}
+
+.lobby-qr {
+  padding: 8px;
+  border-radius: 14px;
+  background: #fff7ea;
+  line-height: 0;
+}
+
+.lobby-qr canvas {
+  width: 208px;
+  height: 208px;
+}
+
+.lobby-main {
+  flex: 1;
+  min-width: 240px;
+}
+
+.lobby-code {
+  margin: 2px 0 0;
+  font: 900 64px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: var(--ticket);
+}
+
+.lobby-url {
+  margin: 6px 0 12px;
+  font-size: 12.5px;
+  color: rgba(255, 247, 234, 0.7);
+}
+
+.seats {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seat {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 2px dashed;
+  border-radius: 9px;
+  font: 800 10px ui-monospace, 'SF Mono', Menlo, monospace;
+  opacity: 0.45;
+}
+
+.seat.taken {
+  border-style: solid;
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 1;
+}
+
+.lobby-count {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: rgba(255, 247, 234, 0.7);
+}
+
+/* Small reminder of the room code while a round is running, for latecomers. */
+.room-badge {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 6px 11px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(24, 17, 48, 0.7);
+  font: 700 11px system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  color: rgba(255, 247, 234, 0.8);
+  pointer-events: none;
+}
+
+.room-badge b {
+  color: var(--ticket);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* ---------- Party results ---------- */
+
+.podium {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.podium li {
+  display: grid;
+  grid-template-columns: 20px 46px 1fr auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.podium li:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.podium .who {
+  font: 800 13.5px ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.08em;
+}
+
+.podium .detail {
+  font-size: 11.5px;
+  color: rgba(255, 247, 234, 0.6);
+}
+
+.podium .pts {
+  font-weight: 800;
+}
