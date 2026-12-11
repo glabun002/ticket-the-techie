@@ -14,8 +14,15 @@ import { isTarget } from './targets';
 
 /** Solo tosses come from the cart at centre; party players are spread along the kerb. */
 export function tossOrigin(g: Game, p?: Player | null) {
-  if (!p) return { x: g.view.w / 2, y: ORIGIN_Y };
-  const x = (g.view.w * (g.players.indexOf(p) + 1)) / (g.players.length + 1);
+  const mid = g.view.w / 2;
+  if (!p) return { x: mid, y: ORIGIN_Y };
+  // The cart keeps the middle of the kerb; phones line up on either side of it.
+  const gap = 96;
+  const n = g.players.length;
+  const i = g.players.indexOf(p);
+  const left = Math.ceil(n / 2);
+  const span = mid - gap - 40;
+  const x = i < left ? 40 + (span * (i + 1)) / (left + 1) : mid + gap + (span * (i - left + 1)) / (n - left + 1);
   return { x: clamp(x, 50, g.view.w - 50), y: ORIGIN_Y };
 }
 
@@ -62,6 +69,7 @@ export function tossTicket(g: Game, aim: Aim, p: Player | null = null): boolean 
     p.tosses++;
     p.lastToss = g.clock;
   } else {
+    g.local.tosses++;
     g.cooldown = TOSS_COOLDOWN;
   }
   g.sfx.push({ name: 'toss' });

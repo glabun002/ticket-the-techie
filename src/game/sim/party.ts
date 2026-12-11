@@ -44,6 +44,9 @@ export function syncPlayers(g: Game, seats: Seat[]) {
     next.push(p);
   }
   g.players = next;
+  // With phones on the kerb the shift plays as a party; without them it is a plain Solo shift.
+  // This can flip mid-round: a phone that scans in simply joins the street.
+  g.mode = next.length > 0 ? 'party' : 'solo';
 }
 
 // Aim arrives over the network, so never trust its shape or range.

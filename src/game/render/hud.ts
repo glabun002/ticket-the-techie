@@ -101,7 +101,7 @@ export function drawHud(c: Ctx, g: Game) {
   c.fillText(g.mode === 'party' ? 'TEAM SCORE' : 'SCORE', 16, 24);
   c.fillStyle = '#fff7ea';
   c.font = `900 28px ${FONT}`;
-  c.fillText(g.score.toLocaleString(), 16, 52);
+  c.fillText((g.mode === 'party' ? g.score : g.local.score).toLocaleString(), 16, 52);
 
   const urgent = g.phase === 'playing' && g.timeLeft <= 10;
   const pulse = urgent ? 1 + Math.max(0, Math.sin(g.clock * 10)) * 0.08 : 1;
@@ -121,12 +121,12 @@ export function drawHud(c: Ctx, g: Game) {
     c.fillText('OFFICERS', W - 16, 24);
     c.fillStyle = '#fff7ea';
     c.font = `900 28px ${FONT}`;
-    c.fillText(String(g.players.length), W - 16, 52);
+    c.fillText(String(g.players.length + 1), W - 16, 52);
     drawWind(c, g);
     return;
   }
 
-  const mult = nextMultiplier(g);
+  const mult = nextMultiplier(g.local);
   const hue = mult >= MAX_MULT ? '#ffd166' : mult > 1 ? '#ff7a1a' : '#fff7ea';
   c.textAlign = 'right';
   c.fillStyle = DIM;

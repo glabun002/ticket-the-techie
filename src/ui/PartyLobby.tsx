@@ -69,8 +69,8 @@ export function PartyLobby({ code, hood, roster, onStart, onExit }: Props) {
             {crowd > 0 ? ` · ${crowd} in Karl the Fog's crowd` : ''}
           </p>
 
-          <button className="go" type="button" disabled={players.length === 0} onClick={onStart}>
-            {players.length === 0 ? 'Waiting for players' : 'Start shift'}
+          <button className="go" type="button" onClick={onStart}>
+            Start shift
           </button>
           <button className="link" type="button" onClick={onExit}>
             Exit party mode

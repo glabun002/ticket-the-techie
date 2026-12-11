@@ -110,12 +110,9 @@ function drawRing(c: Ctx, g: Game, aim: Aim, p: Player | null) {
 }
 
 export function drawAim(c: Ctx, g: Game) {
-  if (g.mode === 'party') {
-    // Rings also show in the lobby, so players can see their phone is connected before the shift.
-    if (g.phase !== 'over') for (const p of g.players) if (p.aim) drawRing(c, g, p.aim, p);
-  } else if (g.phase === 'playing' && g.aim) {
-    drawRing(c, g, g.aim, null);
-  }
+  // Phone rings also show before the shift, so players can see their phone is connected.
+  if (g.phase !== 'over') for (const p of g.players) if (p.aim) drawRing(c, g, p.aim, p);
+  if (g.phase === 'playing' && g.aim) drawRing(c, g, g.aim, null);
 }
 
 /** Party mode: a neon launcher per phone, with initials, score and streak. */
@@ -205,9 +202,20 @@ function drawSoloCart(c: Ctx, g: Game) {
 }
 
 export function drawCart(c: Ctx, g: Game) {
-  if (g.mode === 'party') {
-    for (const p of g.players) drawLauncher(c, g, p);
-  } else {
-    drawSoloCart(c, g);
-  }
+  // The cart is always there for the mouse; phones that join get a launcher on either side of it.
+  drawSoloCart(c, g);
+  for (const p of g.players) drawLauncher(c, g, p);
+  if (g.mode !== 'party' || g.phase === 'attract') return;
+  // In a party the HUD shows the team total, so the mouse player's own score sits by the cart.
+  const mult = nextMultiplier(g.local);
+  c.save();
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#ff9a4a';
+  c.font = '900 12px ui-monospace, Menlo, monospace';
+  c.fillText(g.initials, g.view.w / 2 + 46, ORIGIN_Y + 34);
+  c.fillStyle = '#fff7ea';
+  c.font = '800 13px system-ui, sans-serif';
+  c.fillText(`${g.local.score.toLocaleString()}${mult > 1 ? `  ×${mult}` : ''}`, g.view.w / 2 + 46, ORIGIN_Y + 52);
+  c.restore();
 }

@@ -22,13 +22,22 @@ export interface RosterEntry {
  * tracks presence too often, so the seating chart (which changes with every
  * phone that joins) travels over Broadcast instead.
  */
-export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntry[]) => void): () => void {
+export function hostRoom(
+  code: string,
+  game: Game,
+  onRoster: (roster: RosterEntry[]) => void,
+  /** Called when another big screen already hosts this code, so the caller can pick a new one. */
+  onTaken?: () => void,
+): () => void {
   if (!supabase) return () => {};
   const client = supabase;
   const seats = new Map<string, number>();
   const pads = new Map<string, RealtimeChannel>();
   let seatsChanged = false;
   let trackedAt = -Infinity;
+  let announced = false;
+  let taken = false;
+  let fallback = 0;
 
   const state = client.channel(stateTopic(code), { config: { presence: { key: 'host' } } });
   // Ask the channel itself rather than remembering the last subscribe status: a join that
@@ -37,6 +46,7 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
   const announce = () => {
     if (!joined()) return;
     trackedAt = performance.now();
+    announced = true;
     void state.track({ role: 'host' });
   };
 
@@ -58,6 +68,17 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
   };
 
   const sync = () => {
+    if (taken) return;
+    if (!announced) {
+      // First look at the room. If another big screen already hosts this code, ask for a new
+      // one rather than fight over the seating; otherwise claim it.
+      if (state.presenceState<Presence>().host?.length) {
+        taken = true;
+        onTaken?.();
+        return;
+      }
+      announce();
+    }
     // Presence payloads come from other browsers: keep only well-formed phones, oldest first.
     const phones = Object.values(state.presenceState<Presence>())
       .flat()
@@ -102,7 +123,12 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
   };
 
   state.on('presence', { event: 'sync' }, sync).subscribe((status) => {
-    if (status === 'SUBSCRIBED') announce();
+    if (status !== 'SUBSCRIBED') return;
+    // Normally the first presence sync claims the room; this covers a sync that never comes.
+    window.clearTimeout(fallback);
+    fallback = window.setTimeout(() => {
+      if (!announced && !taken) announce();
+    }, 2500);
   });
 
   // Outbound: per-phone hit feedback as it happens; round state and the seating chart once a
@@ -114,7 +140,12 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       void pads.get(fx.player)?.send({ type: 'broadcast', event: 'fx', payload: fx });
     }
     const now = performance.now();
-    if (!joined() || (!seatsChanged && game.phase === lastPhase && now - lastRound < 1000)) return;
+    if (!joined() || taken) return;
+    // Self-heal, sparingly: if our presence has dropped out (say, after a reconnect), put it back.
+    if (announced && now - trackedAt > 10000 && !state.presenceState<Presence>().host?.length) announce();
+    // An idle cabinet stays quiet on the wire: nothing is broadcast until a phone is in the room.
+    if (seats.size === 0 && !seatsChanged) return;
+    if (!seatsChanged && game.phase === lastPhase && now - lastRound < 1000) return;
     seatsChanged = false;
     lastPhase = game.phase;
     lastRound = now;
@@ -125,12 +156,11 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       seats: Object.fromEntries(seats),
     };
     void state.send({ type: 'broadcast', event: 'round', payload: msg });
-    // Self-heal, sparingly: if our presence has dropped out (say, after a reconnect), put it back.
-    if (now - trackedAt > 10000 && !state.presenceState<Presence>().host?.length) announce();
   }, 50);
 
   return () => {
     window.clearInterval(timer);
+    window.clearTimeout(fallback);
     for (const channel of pads.values()) void client.removeChannel(channel);
     void client.removeChannel(state);
     syncPlayers(game, []);

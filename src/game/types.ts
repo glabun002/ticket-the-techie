@@ -189,6 +189,8 @@ export interface PlayerResult {
 export interface Game {
   phase: Phase;
   mode: GameMode;
+  /** The mouse or trackpad player at the big screen. `score`, `hits` and `tosses` on the game are the whole room's totals. */
+  local: Tally;
   players: Player[];
   padFx: PadFx[];
   hood: HoodId;
@@ -225,6 +227,8 @@ export interface Game {
 
 export interface RoundResult {
   mode: GameMode;
+  /** The big screen's own mouse or trackpad player's score; `score` is the whole room's. */
+  localScore: number;
   players: PlayerResult[];
   initials: string;
   hood: HoodId;

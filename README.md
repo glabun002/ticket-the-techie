@@ -49,6 +49,12 @@ shows where the ticket lands in still air.
 5. At the end of the shift the big screen ranks the officers, posts one leaderboard row per phone
    that scored, and offers a downloadable **SFMTA Violation Citation** PNG (Solo rounds too).
 
+**Always joinable.** Every desktop session hosts a room in the background from the moment it
+loads. A compact QR code, the room code and a phone count sit in the top-right corner on the title
+screen and during shifts (tuck it away with `×`, bring it back with `Join via QR`). Scan it in the
+middle of someone's Solo shift and you drop straight onto the street in the next free neon seat:
+the clock keeps running and the mouse keeps throwing from the cart in the middle.
+
 Phones must be able to reach the host's origin, so open the big screen from a deployed URL or the
 dev server's LAN address (it listens on the LAN), not `localhost`. The lobby warns you if you forget.
 

@@ -17,8 +17,8 @@ import { addVehicle } from './vehicles';
 /** The multiplier the next hit will earn: 1x, climbing one per consecutive hit to 5x. */
 export const nextMultiplier = (t: Tally) => Math.min(MAX_MULT, t.streak + 1);
 
-/** Who a ticket scores for: its party player, or the game itself in Solo mode. */
-const credit = (g: Game, k: Ticket): Tally => (k.owner && g.players.find((p) => p.id === k.owner)) || g;
+/** Who a ticket scores for: the phone that threw it, or the big screen's own mouse player. */
+const credit = (g: Game, k: Ticket): Tally => (k.owner && g.players.find((p) => p.id === k.owner)) || g.local;
 
 /** Queue feedback for the phone that threw this ticket. */
 function notify(g: Game, k: Ticket, kind: PadFxKind, points: number, mult: number, who: Tally) {
@@ -37,7 +37,7 @@ function checkTow(g: Game, k: Ticket, who: Tally) {
   if (group.length < TOW_COUNT) return;
   for (const v of group) v.towed = true;
   who.score += TOW_BONUS;
-  if (who !== g) g.score += TOW_BONUS;
+  g.score += TOW_BONUS;
   g.tows++;
   g.banner = { text: 'TOW TRUCK DISPATCHED!', sub: `+${TOW_BONUS} BONUS`, color: '#ffd166', age: 0, life: 2.3 };
   g.shake = 0.35;
@@ -65,10 +65,8 @@ function ticketTarget(g: Game, v: Vehicle, near: boolean, k: Ticket) {
   who.bestStreak = Math.max(who.bestStreak, who.streak);
   who.hits++;
   who.score += points;
-  if (who !== g) {
-    g.score += points;
-    g.hits++;
-  }
+  g.score += points;
+  g.hits++;
 
   const a = wiperAnchor(v);
   v.ticketed = true;
@@ -97,10 +95,8 @@ function ticketMuni(g: Game, v: Vehicle, k: Ticket) {
   who.score -= lost;
   who.streak = 0;
   who.muniHits++;
-  if (who !== g) {
-    g.score -= lost;
-    g.muniHits++;
-  }
+  g.score -= lost;
+  g.muniHits++;
   v.ticketed = true;
   v.stuck = {
     ox: clamp(k.x - v.x, -v.w / 2 + 8, v.w / 2 - 8),

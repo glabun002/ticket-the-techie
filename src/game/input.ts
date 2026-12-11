@@ -30,8 +30,8 @@ export function attachInput(canvas: HTMLCanvasElement, g: Game, onGesture: () =>
 
   const down = (e: PointerEvent) => {
     onGesture();
-    // In party mode the big screen is a display; phones do the throwing.
-    if (g.phase !== 'playing' || g.mode === 'party') return;
+    // The mouse keeps throwing in every mode, alongside any phones that have joined.
+    if (g.phase !== 'playing') return;
     start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
     canvas.setPointerCapture(e.pointerId);
     g.aim = null;

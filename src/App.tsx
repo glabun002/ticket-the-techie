@@ -8,6 +8,7 @@ import { hostRoom, type RosterEntry } from './net/host';
 import { makeRoomCode } from './net/room';
 import { type ScoreEntry, submitScores } from './net/scores';
 import { GameCanvas } from './ui/GameCanvas';
+import { JoinBadge } from './ui/JoinBadge';
 import { Leaderboard } from './ui/Leaderboard';
 import { PartyLobby } from './ui/PartyLobby';
 import { downloadCitation } from './ui/receipt';
@@ -16,6 +17,9 @@ import { StartCard } from './ui/StartCard';
 import { loadBest, loadPrefs, saveBest, savePrefs } from './ui/storage';
 
 type Saved = 'saving' | 'saved' | 'local';
+
+/** Dev only: ?host=CODE pins the room code and opens the lobby, for end-to-end tests. */
+const DEV_ROOM = import.meta.env.DEV && HOST_CODE ? HOST_CODE : null;
 
 export default function App() {
   const [prefs] = useState(loadPrefs);
@@ -29,8 +33,10 @@ export default function App() {
   const [saved, setSaved] = useState<Saved>('local');
   const [showBoard, setShowBoard] = useState(false);
   const [muted, setMuted] = useState(false);
-  /** Room code while hosting party mode, otherwise null. */
-  const [party, setParty] = useState<string | null>(import.meta.env.DEV && HOST_CODE ? HOST_CODE : null);
+  /** Every big-screen session hosts a room from the moment it loads, so phones can join any time. */
+  const [room, setRoom] = useState<string | null>(() => (supabase ? (DEV_ROOM ?? makeRoomCode()) : null));
+  /** The big-QR lobby card behind "Host Party Mode". The room exists either way. */
+  const [lobby, setLobby] = useState(!!DEV_ROOM);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
 
   const gameRef = useRef<Game | null>(null);
@@ -42,16 +48,11 @@ export default function App() {
     void ensureUser();
   }, []);
 
-  // Hosting: open the room's Realtime channels for as long as party mode is on.
+  // The background room: open for the whole session, on the title screen and through every shift.
   useEffect(() => {
-    if (!party) return;
-    game.mode = 'party';
-    const close = hostRoom(party, game, setRoster);
-    return () => {
-      close();
-      game.mode = 'solo';
-    };
-  }, [party, game]);
+    if (!room) return;
+    return hostRoom(room, game, setRoster, () => setRoom(makeRoomCode()));
+  }, [room, game]);
 
   const pickHood = (next: HoodId) => {
     setHood(next);
@@ -59,12 +60,8 @@ export default function App() {
   };
 
   const start = () => {
-    if (party) {
-      startRound(game, 'SFM', hood, 'party');
-    } else {
-      savePrefs({ initials, hood });
-      startRound(game, initials, hood);
-    }
+    savePrefs({ initials, hood });
+    startRound(game, initials, hood);
     setResult(null);
     setShowBoard(false);
     setPhase('playing');
@@ -73,21 +70,21 @@ export default function App() {
   const finish = (round: RoundResult) => {
     setResult(round);
     setPhase('over');
-
-    let entries: ScoreEntry[];
-    if (round.mode === 'party') {
-      // The big screen posts one row per phone that scored.
-      entries = round.players
-        .filter((p) => p.score > 0)
-        .map((p) => ({ initials: p.initials, hood: round.hood, score: p.score, hits: p.hits }));
-    } else {
-      setPriorBest(best);
-      if (round.score > best) {
-        setBest(round.score);
-        saveBest(round.score);
-      }
-      entries = round.score > 0 ? [{ initials: round.initials, hood: round.hood, score: round.score, hits: round.hits }] : [];
+    setPriorBest(best);
+    if (round.localScore > best) {
+      setBest(round.localScore);
+      saveBest(round.localScore);
     }
+
+    // With phones in the room the big screen posts a row for everyone who scored, mouse included.
+    const entries: ScoreEntry[] =
+      round.mode === 'party'
+        ? round.players
+            .filter((p) => p.score > 0)
+            .map((p) => ({ initials: p.initials, hood: round.hood, score: p.score, hits: p.hits }))
+        : round.score > 0
+          ? [{ initials: round.initials, hood: round.hood, score: round.score, hits: round.hits }]
+          : [];
 
     // Dev autoplayer rounds and empty rounds never reach the shared leaderboard.
     if ((import.meta.env.DEV && DEMO) || entries.length === 0) {
@@ -110,17 +107,19 @@ export default function App() {
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    if (DEMO && phase === 'attract' && !party && !result) {
+    if (DEMO && phase === 'attract' && !lobby && !result) {
       startRound(game, 'DEV', game.hood);
       setPhase('playing');
     }
-    if (AUTO_GO && party && phase === 'attract' && !result && roster.some((r) => r.slot >= 0)) start();
+    if (AUTO_GO && lobby && phase === 'attract' && !result && roster.some((r) => r.slot >= 0)) start();
   });
+
+  const inLobby = phase === 'attract' && lobby && !!room;
 
   return (
     <>
       <GameCanvas game={game} onRoundOver={finish} />
-      {phase === 'attract' && !party && !showBoard && (
+      {phase === 'attract' && !inLobby && !showBoard && (
         <StartCard
           initials={initials}
           hood={hood}
@@ -129,24 +128,21 @@ export default function App() {
           onHood={pickHood}
           onStart={start}
           onBoard={() => setShowBoard(true)}
-          onParty={supabase ? () => setParty(makeRoomCode()) : undefined}
+          onParty={room ? () => setLobby(true) : undefined}
         />
       )}
-      {phase === 'attract' && !party && showBoard && (
+      {phase === 'attract' && !inLobby && showBoard && (
         <div className="overlay">
           <div className="cards">
             <Leaderboard onClose={() => setShowBoard(false)} />
           </div>
         </div>
       )}
-      {phase === 'attract' && party && (
-        <PartyLobby code={party} hood={hood} roster={roster} onStart={start} onExit={() => setParty(null)} />
+      {inLobby && room && (
+        <PartyLobby code={room} hood={hood} roster={roster} onStart={start} onExit={() => setLobby(false)} />
       )}
-      {phase === 'playing' && party && (
-        <div className="room-badge">
-          Join room <b>{party}</b>
-        </div>
-      )}
+      {/* The lobby has its own big QR code; everywhere else the corner badge keeps the room joinable. */}
+      {room && !inLobby && <JoinBadge code={room} roster={roster} />}
       {phase === 'over' && result && (
         <div className="overlay">
           <div className="cards">
@@ -156,13 +152,10 @@ export default function App() {
               saved={saved}
               onAgain={start}
               onMenu={menu}
-              menuLabel={party ? 'Back to the lobby' : 'Change initials or beat'}
-              onCitation={() => void downloadCitation(result, party)}
+              menuLabel={lobby ? 'Back to the lobby' : 'Change initials or beat'}
+              onCitation={() => void downloadCitation(result, room)}
             />
-            <Leaderboard
-              mine={result.mode === 'solo' ? { initials: result.initials, score: result.score } : null}
-              refresh={saved}
-            />
+            <Leaderboard mine={{ initials: result.initials, score: result.localScore }} refresh={saved} />
           </div>
         </div>
       )}
