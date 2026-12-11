@@ -17,18 +17,27 @@ export interface RosterEntry {
  * Host side of a party room. Seats the first 8 phones as controllers (the rest
  * become the crowd), feeds their aim and throws into the game, and sends hit
  * feedback and round state back. Returns a function that tears it all down.
+ *
+ * Presence is tracked exactly once. Realtime closes a channel whose client
+ * tracks presence too often, so the seating chart (which changes with every
+ * phone that joins) travels over Broadcast instead.
  */
 export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntry[]) => void): () => void {
   if (!supabase) return () => {};
   const client = supabase;
   const seats = new Map<string, number>();
   const pads = new Map<string, RealtimeChannel>();
+  let seatsChanged = false;
+  let trackedAt = -Infinity;
+
   const state = client.channel(stateTopic(code), { config: { presence: { key: 'host' } } });
   // Ask the channel itself rather than remembering the last subscribe status: a join that
   // times out and then recovers on its own must not leave the host silent.
   const joined = () => String(state.state) === 'joined';
   const announce = () => {
-    if (joined()) void state.track({ role: 'host', seats: Object.fromEntries(seats) });
+    if (!joined()) return;
+    trackedAt = performance.now();
+    void state.track({ role: 'host' });
   };
 
   const openPad = (id: string) => {
@@ -56,30 +65,28 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       .sort((a, b) => (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0));
     const present = new Map(phones.map((m) => [m.id, m]));
 
-    let changed = false;
     for (const id of [...seats.keys()]) {
       if (present.has(id)) continue;
       seats.delete(id);
       const channel = pads.get(id);
       if (channel) void client.removeChannel(channel);
       pads.delete(id);
-      changed = true;
+      seatsChanged = true;
     }
     for (const id of present.keys()) {
       if (!seats.has(id)) {
         seats.set(id, freeSlot());
         openPad(id);
-        changed = true;
+        seatsChanged = true;
       } else if (seats.get(id) === -1) {
         // A controller left: promote the longest-waiting crowd member into the free seat.
         const slot = freeSlot();
         if (slot >= 0) {
           seats.set(id, slot);
-          changed = true;
+          seatsChanged = true;
         }
       }
     }
-    if (changed) announce();
 
     const roster: RosterEntry[] = [...present.values()].map((m) => {
       const slot = seats.get(m.id) ?? -1;
@@ -98,7 +105,8 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
     if (status === 'SUBSCRIBED') announce();
   });
 
-  // Outbound: per-phone hit feedback as it happens, round state once a second.
+  // Outbound: per-phone hit feedback as it happens; round state and the seating chart once a
+  // second, and straight away whenever the phase or the seating changes.
   let lastPhase = game.phase;
   let lastRound = 0;
   const timer = window.setInterval(() => {
@@ -106,11 +114,10 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       void pads.get(fx.player)?.send({ type: 'broadcast', event: 'fx', payload: fx });
     }
     const now = performance.now();
-    if (!joined() || (game.phase === lastPhase && now - lastRound < 1000)) return;
+    if (!joined() || (!seatsChanged && game.phase === lastPhase && now - lastRound < 1000)) return;
+    seatsChanged = false;
     lastPhase = game.phase;
     lastRound = now;
-    // Self-heal: if our own presence ever drops out (reconnect, missed update), put it back.
-    if (!state.presenceState<Presence>().host?.length) announce();
     const msg: RoundMsg = {
       phase: game.phase,
       timeLeft: Math.ceil(game.timeLeft),
@@ -118,6 +125,8 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       seats: Object.fromEntries(seats),
     };
     void state.send({ type: 'broadcast', event: 'round', payload: msg });
+    // Self-heal, sparingly: if our presence has dropped out (say, after a reconnect), put it back.
+    if (now - trackedAt > 10000 && !state.presenceState<Presence>().host?.length) announce();
   }, 50);
 
   return () => {

@@ -1,7 +1,8 @@
 import type { Phase } from '../game/types';
 
 // Realtime channel layout for a party room:
-//   room:CODE:state           Presence roster (host + every phone) and the host's round broadcasts
+//   room:CODE:state           Presence roster (host + every phone); the host's round state and
+//                             seating chart as Broadcast
 //   room:CODE:pad:PLAYER_ID   Broadcast, one per phone: aim / throw / foghorn up, hit feedback down
 
 export const stateTopic = (code: string) => `room:${code}:state`;
@@ -16,8 +17,6 @@ export interface PadPresence {
 
 export interface HostPresence {
   role: 'host';
-  /** Phone id -> controller slot 0..7, or -1 for Karl the Fog Crowd Mode. */
-  seats: Record<string, number>;
 }
 
 export type Presence = PadPresence | HostPresence;
@@ -27,7 +26,7 @@ export interface RoundMsg {
   phase: Phase;
   timeLeft: number;
   scores: Record<string, number>;
-  /** The seating chart again, so a phone gets its seat even if a presence update is slow to arrive. */
+  /** Seating chart: phone id -> controller slot 0..7, or -1 for Karl the Fog Crowd Mode. */
   seats: Record<string, number>;
 }
 

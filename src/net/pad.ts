@@ -1,6 +1,6 @@
 import type { Aim, PadFx } from '../game/types';
 import { supabase } from '../lib/supabase';
-import { type HostPresence, padTopic, type Presence, type RoundMsg, stateTopic } from './room';
+import { padTopic, type Presence, type RoundMsg, stateTopic } from './room';
 
 export interface Seat {
   /** 0..7 controller slot, -1 for Crowd Mode, null until the host has seated this phone. */
@@ -24,6 +24,9 @@ export interface PadRoom {
   close: () => void;
 }
 
+/** Realtime closes a channel whose client tracks presence too often, so space the calls out. */
+const TRACK_GAP_MS = 5000;
+
 /** Phone side of a party room: announce ourselves, learn our seat, stream aim, receive feedback. */
 export function joinRoom(code: string, me: { id: string; initials: string }, on: PadHandlers): PadRoom | null {
   if (!supabase) return null;
@@ -33,13 +36,22 @@ export function joinRoom(code: string, me: { id: string; initials: string }, on:
 
   const state = client.channel(stateTopic(code), { config: { presence: { key: me.id } } });
   const pad = client.channel(padTopic(code, me.id), { config: { broadcast: { self: false } } });
-
   const joined = () => String(state.state) === 'joined';
+
+  let trackedAt = -Infinity;
+  let trackTimer = 0;
   const announce = () => {
-    if (joined()) void state.track({ role: 'pad', id: me.id, initials, joinedAt });
+    window.clearTimeout(trackTimer);
+    trackTimer = window.setTimeout(
+      () => {
+        if (!joined()) return;
+        trackedAt = performance.now();
+        void state.track({ role: 'pad', id: me.id, initials, joinedAt });
+      },
+      Math.max(0, trackedAt + TRACK_GAP_MS - performance.now()),
+    );
   };
 
-  // The seat arrives two ways: the host's presence payload, and its once-a-second round broadcast.
   let seat: Seat = { slot: null, hostPresent: false };
   const setSeat = (next: Seat) => {
     if (next.slot === seat.slot && next.hostPresent === seat.hostPresent) return;
@@ -49,17 +61,14 @@ export function joinRoom(code: string, me: { id: string; initials: string }, on:
 
   state
     .on('presence', { event: 'sync' }, () => {
-      const host = (state.presenceState<Presence>().host ?? []).find((m) => m.role === 'host') as
-        | HostPresence
-        | undefined;
-      if (!host) return setSeat({ hostPresent: false, slot: null });
-      const slot = host.seats?.[me.id];
-      setSeat({ hostPresent: true, slot: typeof slot === 'number' ? slot : seat.slot });
+      // Presence says whether the big screen is there; the seat itself comes with its broadcasts.
+      const host = (state.presenceState<Presence>().host ?? []).some((m) => m.role === 'host');
+      setSeat(host ? { hostPresent: true, slot: seat.slot } : { hostPresent: false, slot: null });
     })
     .on('broadcast', { event: 'round' }, ({ payload }) => {
       const msg = payload as RoundMsg;
       const slot = msg.seats?.[me.id];
-      if (typeof slot === 'number') setSeat({ hostPresent: true, slot });
+      setSeat({ hostPresent: true, slot: typeof slot === 'number' ? slot : null });
       on.onRound(msg);
     })
     .subscribe((status) => {
@@ -67,14 +76,14 @@ export function joinRoom(code: string, me: { id: string; initials: string }, on:
       if (status === 'SUBSCRIBED') announce();
     });
 
-  // Self-heal: after a reconnect or a missed update, put our presence back so the host seats us.
+  pad.on('broadcast', { event: 'fx' }, ({ payload }) => on.onFx(payload as PadFx)).subscribe();
+
+  // Self-heal: after a reconnect, put our presence back so the host seats us again.
   const heal = window.setInterval(() => {
     if (!joined()) return;
     on.onStatus(true);
     if (!state.presenceState<Presence>()[me.id]?.length) announce();
-  }, 2000);
-
-  pad.on('broadcast', { event: 'fx' }, ({ payload }) => on.onFx(payload as PadFx)).subscribe();
+  }, 10000);
 
   const send = (event: string, payload: object) => void pad.send({ type: 'broadcast', event, payload });
 
@@ -89,6 +98,7 @@ export function joinRoom(code: string, me: { id: string; initials: string }, on:
     },
     close: () => {
       window.clearInterval(heal);
+      window.clearTimeout(trackTimer);
       void client.removeChannel(state);
       void client.removeChannel(pad);
     },
