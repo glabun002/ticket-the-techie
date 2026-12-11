@@ -1,17 +1,21 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DEMO } from './game/debug';
 import { createGame, startRound } from './game/sim/state';
 import type { Game, HoodId, Phase, RoundResult } from './game/types';
 import { GameCanvas } from './ui/GameCanvas';
+import { ResultsCard } from './ui/ResultsCard';
 import { StartCard } from './ui/StartCard';
-import { loadBest, loadPrefs, savePrefs } from './ui/storage';
+import { loadBest, loadPrefs, saveBest, savePrefs } from './ui/storage';
 
 export default function App() {
   const [prefs] = useState(loadPrefs);
   const [phase, setPhase] = useState<Phase>('attract');
   const [initials, setInitials] = useState(prefs.initials);
   const [hood, setHood] = useState<HoodId>(prefs.hood);
-  const [best] = useState(loadBest);
-  const [, setResult] = useState<RoundResult | null>(null);
+  const [best, setBest] = useState(loadBest);
+  const [result, setResult] = useState<RoundResult | null>(null);
+  /** Personal best going into the round just played, so the card can announce a new one. */
+  const [priorBest, setPriorBest] = useState(best);
 
   const gameRef = useRef<Game | null>(null);
   if (!gameRef.current) gameRef.current = createGame(prefs.hood);
@@ -29,10 +33,27 @@ export default function App() {
     setPhase('playing');
   };
 
-  const finish = (result: RoundResult) => {
-    setResult(result);
+  const finish = (round: RoundResult) => {
+    setPriorBest(best);
+    if (round.score > best) {
+      setBest(round.score);
+      saveBest(round.score);
+    }
+    setResult(round);
     setPhase('over');
   };
+
+  const menu = () => {
+    game.phase = 'attract';
+    setPhase('attract');
+  };
+
+  useEffect(() => {
+    if (import.meta.env.DEV && DEMO) {
+      startRound(game, 'DEV', game.hood);
+      setPhase('playing');
+    }
+  }, [game]);
 
   return (
     <>
@@ -46,6 +67,9 @@ export default function App() {
           onHood={pickHood}
           onStart={start}
         />
+      )}
+      {phase === 'over' && result && (
+        <ResultsCard result={result} best={priorBest} onAgain={start} onMenu={menu} />
       )}
     </>
   );

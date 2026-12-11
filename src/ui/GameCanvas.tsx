@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { autoToss, DEMO, WARP_SECONDS } from '../game/debug';
 import { attachInput } from '../game/input';
 import { renderGame } from '../game/render';
 import { stepGame } from '../game/sim';
@@ -35,9 +36,17 @@ export function GameCanvas({ game, onRoundOver }: Props) {
     let raf = 0;
     let last = performance.now();
     let prev = game.phase;
+    let warp = WARP_SECONDS;
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      if (import.meta.env.DEV) {
+        for (; warp > 0; warp -= 1 / 30) {
+          if (DEMO) autoToss(game);
+          stepGame(game, 1 / 30);
+        }
+        if (DEMO) autoToss(game);
+      }
       stepGame(game, dt);
       if (prev === 'playing' && game.phase === 'over') overRef.current(summarize(game));
       prev = game.phase;
