@@ -10,6 +10,7 @@ import { type ScoreEntry, submitScores } from './net/scores';
 import { GameCanvas } from './ui/GameCanvas';
 import { Leaderboard } from './ui/Leaderboard';
 import { PartyLobby } from './ui/PartyLobby';
+import { downloadCitation } from './ui/receipt';
 import { ResultsCard } from './ui/ResultsCard';
 import { StartCard } from './ui/StartCard';
 import { loadBest, loadPrefs, saveBest, savePrefs } from './ui/storage';
@@ -156,6 +157,7 @@ export default function App() {
               onAgain={start}
               onMenu={menu}
               menuLabel={party ? 'Back to the lobby' : 'Change initials or beat'}
+              onCitation={() => void downloadCitation(result, party)}
             />
             <Leaderboard mine={result.mode === 'solo' ? { initials: result.initials, score: result.score } : null} />
           </div>
