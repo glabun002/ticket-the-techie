@@ -32,6 +32,8 @@ export function GameCanvas({ game, onRoundOver }: Props) {
     resize();
     window.addEventListener('resize', resize);
     if (game.vehicles.length === 0) seedTraffic(game);
+    // Dev only: lets the end-to-end test script read game state from the page.
+    if (import.meta.env.DEV) (window as unknown as { __ttt?: Game }).__ttt = game;
     // Browsers keep audio locked until a gesture, so the first touch anywhere unlocks the synth.
     const unlock = () => synth.unlock();
     window.addEventListener('pointerdown', unlock);
