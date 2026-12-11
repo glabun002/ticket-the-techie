@@ -23,11 +23,12 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
   const client = supabase;
   const seats = new Map<string, number>();
   const pads = new Map<string, RealtimeChannel>();
-  let subscribed = false;
-
   const state = client.channel(stateTopic(code), { config: { presence: { key: 'host' } } });
+  // Ask the channel itself rather than remembering the last subscribe status: a join that
+  // times out and then recovers on its own must not leave the host silent.
+  const joined = () => String(state.state) === 'joined';
   const announce = () => {
-    if (subscribed) void state.track({ role: 'host', seats: Object.fromEntries(seats) });
+    if (joined()) void state.track({ role: 'host', seats: Object.fromEntries(seats) });
   };
 
   const openPad = (id: string) => {
@@ -94,8 +95,7 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
   };
 
   state.on('presence', { event: 'sync' }, sync).subscribe((status) => {
-    subscribed = status === 'SUBSCRIBED';
-    announce();
+    if (status === 'SUBSCRIBED') announce();
   });
 
   // Outbound: per-phone hit feedback as it happens, round state once a second.
@@ -106,9 +106,11 @@ export function hostRoom(code: string, game: Game, onRoster: (roster: RosterEntr
       void pads.get(fx.player)?.send({ type: 'broadcast', event: 'fx', payload: fx });
     }
     const now = performance.now();
-    if (!subscribed || (game.phase === lastPhase && now - lastRound < 1000)) return;
+    if (!joined() || (game.phase === lastPhase && now - lastRound < 1000)) return;
     lastPhase = game.phase;
     lastRound = now;
+    // Self-heal: if our own presence ever drops out (reconnect, missed update), put it back.
+    if (!state.presenceState<Presence>().host?.length) announce();
     const msg: RoundMsg = {
       phase: game.phase,
       timeLeft: Math.ceil(game.timeLeft),
