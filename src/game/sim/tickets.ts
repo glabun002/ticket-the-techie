@@ -1,5 +1,16 @@
-import { MAX_RANGE, MIN_RANGE, ORIGIN_Y, TOSS_COOLDOWN, WIND_ACCEL } from '../constants';
+import {
+  MAGNET_FROM,
+  MAX_RANGE,
+  MIN_RANGE,
+  ORIGIN_Y,
+  TOSS_COOLDOWN,
+  WIND_ACCEL,
+} from '../constants';
 import type { Aim, Game, Ticket } from '../types';
+import { pickHit, wiperAnchor } from './hit';
+import { resolveLanding } from './scoring';
+import { smooth } from './state';
+import { isTarget } from './targets';
 
 export const tossOrigin = (g: Game) => ({ x: g.view.w / 2, y: ORIGIN_Y });
 
@@ -54,17 +65,39 @@ function fly(g: Game, k: Ticket, dt: number) {
   k.x = k.sx + (k.tx - k.sx) * t + k.windX;
   k.y = k.sy + (k.ty - k.sy) * t;
   k.z = 4 * k.apex * t * (1 - t);
+  if (t >= MAGNET_FROM) steer(g, k, t);
 }
 
-function land(g: Game, k: Ticket) {
-  g.litter.push({ x: k.x, y: k.y, rot: k.spin, age: 0 });
+/**
+ * Windshield-wiper magnetism. Past the top of the arc, predict where the ticket
+ * will come down; if that is on a techie, or a near-miss beside one, lock on and
+ * curve the rest of the flight onto its wiper.
+ */
+function steer(g: Game, k: Ticket, t: number) {
+  if (!k.magnet) {
+    const rem = (1 - t) * k.dur;
+    const landX = k.tx + k.windX + k.windV * rem + 0.5 * g.wind.mph * WIND_ACCEL * rem * rem;
+    const hit = pickHit(g, landX, k.ty);
+    if (hit && isTarget(hit.v)) k.magnet = { id: hit.v.id, from: t, near: hit.near };
+  }
+  if (!k.magnet) return;
+  const lock = k.magnet;
+  const v = g.vehicles.find((o) => o.id === lock.id && !o.ticketed);
+  if (!v) {
+    k.magnet = null;
+    return;
+  }
+  const a = wiperAnchor(v);
+  const pull = smooth((t - lock.from) / (1 - lock.from));
+  k.x += (a.x - k.x) * pull;
+  k.y += (a.y - k.y) * pull;
 }
 
 export function updateTickets(g: Game, dt: number) {
   g.cooldown = Math.max(0, g.cooldown - dt);
   for (const k of g.tickets) {
     fly(g, k, dt);
-    if (k.t >= 1) land(g, k);
+    if (k.t >= 1) resolveLanding(g, k);
   }
   g.tickets = g.tickets.filter((k) => k.t < 1);
   for (const l of g.litter) l.age += dt;

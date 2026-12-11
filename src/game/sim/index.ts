@@ -1,4 +1,5 @@
 import type { Game } from '../types';
+import { updateFx } from './scoring';
 import { updateSpawns } from './targets';
 import { updateTickets } from './tickets';
 import { updateVehicles } from './vehicles';
@@ -9,4 +10,5 @@ export function stepGame(g: Game, dt: number) {
   updateSpawns(g, dt);
   updateVehicles(g, dt);
   updateTickets(g, dt);
+  updateFx(g, dt);
 }
