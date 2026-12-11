@@ -6,17 +6,22 @@ import {
   TOSS_COOLDOWN,
   WIND_ACCEL,
 } from '../constants';
-import type { Aim, Game, Ticket } from '../types';
+import type { Aim, Game, Player, Ticket } from '../types';
 import { pickHit, wiperAnchor } from './hit';
 import { resolveLanding } from './scoring';
-import { smooth } from './state';
+import { clamp, smooth } from './state';
 import { isTarget } from './targets';
 
-export const tossOrigin = (g: Game) => ({ x: g.view.w / 2, y: ORIGIN_Y });
+/** Solo tosses come from the cart at centre; party players are spread along the kerb. */
+export function tossOrigin(g: Game, p?: Player | null) {
+  if (!p) return { x: g.view.w / 2, y: ORIGIN_Y };
+  const x = (g.view.w * (g.players.indexOf(p) + 1)) / (g.players.length + 1);
+  return { x: clamp(x, 50, g.view.w - 50), y: ORIGIN_Y };
+}
 
 /** Where a toss with this aim lands in still air. This is what the dashed ring shows. */
-export function landingPoint(g: Game, aim: Aim) {
-  const o = tossOrigin(g);
+export function landingPoint(g: Game, aim: Aim, p?: Player | null) {
+  const o = tossOrigin(g, p);
   const dist = MIN_RANGE + aim.power * (MAX_RANGE - MIN_RANGE);
   return {
     x: o.x + Math.sin(aim.angle) * dist,
@@ -28,10 +33,11 @@ export function landingPoint(g: Game, aim: Aim) {
 /** Peak height of the arc for a toss of this length. */
 export const apexFor = (dist: number) => 50 + dist * 0.26;
 
-export function tossTicket(g: Game, aim: Aim): boolean {
-  if (g.phase !== 'playing' || g.timeLeft <= 0 || g.cooldown > 0) return false;
-  const o = tossOrigin(g);
-  const l = landingPoint(g, aim);
+export function tossTicket(g: Game, aim: Aim, p: Player | null = null): boolean {
+  if (g.phase !== 'playing' || g.timeLeft <= 0) return false;
+  if (p ? g.clock - p.lastToss < TOSS_COOLDOWN : g.cooldown > 0) return false;
+  const o = tossOrigin(g, p);
+  const l = landingPoint(g, aim, p);
   g.tickets.push({
     id: g.nextId++,
     sx: o.x,
@@ -45,12 +51,19 @@ export function tossTicket(g: Game, aim: Aim): boolean {
     windV: 0,
     spin: Math.random() * 6,
     magnet: null,
+    owner: p?.id ?? null,
+    color: p?.color ?? null,
     x: o.x,
     y: o.y,
     z: 0,
   });
   g.tosses++;
-  g.cooldown = TOSS_COOLDOWN;
+  if (p) {
+    p.tosses++;
+    p.lastToss = g.clock;
+  } else {
+    g.cooldown = TOSS_COOLDOWN;
+  }
   g.sfx.push({ name: 'toss' });
   return true;
 }

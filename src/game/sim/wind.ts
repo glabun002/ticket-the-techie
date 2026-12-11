@@ -8,7 +8,9 @@ import { clamp, rand } from './state';
  */
 export function updateWind(g: Game, dt: number) {
   const w = g.wind;
-  const windy = g.phase === 'playing' && g.elapsed >= CALM_SECONDS;
+  // Crowd Mode foghorns (party) can whip up wind before the 20-second mark.
+  const windy = g.phase === 'playing' && (g.elapsed >= CALM_SECONDS || w.boost > 0.5);
+  w.boost = Math.max(0, w.boost - dt * 1.5);
 
   if (windy && !g.fogAnnounced) {
     g.fogAnnounced = true;
@@ -24,10 +26,10 @@ export function updateWind(g: Game, dt: number) {
     if (w.timer <= 0) {
       // Gusts build over the first few seconds, then swing between about 8 and 20 mph.
       const ramp = clamp((g.elapsed - CALM_SECONDS) / 6, 0, 1);
-      const strength = rand(8, 12) + ramp * rand(2, 8);
+      const strength = rand(8, 12) + ramp * rand(2, 8) + w.boost;
       const prev = Math.sign(w.target) || (Math.random() < 0.5 ? -1 : 1);
       const dir = Math.random() < 0.35 ? -prev : prev;
-      w.target = dir * Math.min(MAX_WIND_MPH, strength);
+      w.target = dir * Math.min(MAX_WIND_MPH + w.boost, strength);
       w.timer = rand(2.4, 4.2);
       g.sfx.push({ name: 'gust' });
     }

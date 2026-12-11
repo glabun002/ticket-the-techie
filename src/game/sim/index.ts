@@ -1,4 +1,5 @@
 import type { Game } from '../types';
+import { updatePlayers } from './party';
 import { updateRound } from './round';
 import { updateFx } from './scoring';
 import { updateSpawns } from './targets';
@@ -10,6 +11,7 @@ import { updateWind } from './wind';
 export function stepGame(g: Game, dt: number) {
   g.clock += dt;
   updateRound(g, dt);
+  updatePlayers(g, dt);
   updateSpawns(g, dt);
   updateVehicles(g, dt);
   updateWind(g, dt);

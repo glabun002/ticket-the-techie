@@ -28,7 +28,7 @@ function spawnTarget(g: Game) {
   const h = spec.h * lane.scale;
   // Stay inside the screen and inside what a full-power toss can reach.
   const reach = (ORIGIN_Y - lane.y + 70) * 1.5;
-  const half = Math.max(24, Math.min(g.view.w / 2 - w / 2 - 12, reach));
+  const half = Math.max(24, Math.min(g.view.w / 2 - w / 2 - 12, g.mode === 'party' ? Infinity : reach));
 
   for (let attempt = 0; attempt < 6; attempt++) {
     const stopX = g.view.w / 2 + rand(-half, half);
@@ -83,7 +83,9 @@ export function updateSpawns(g: Game, dt: number) {
   g.timers.target -= dt;
   if (g.timers.target <= 0) {
     const waiting = g.vehicles.filter((v) => isTarget(v) && v.state !== 'leaving').length;
-    const cap = !playing ? 3 : g.elapsed < 10 ? 3 : g.elapsed < 26 ? 4 : 5;
+    // More officers on the kerb means more double-parkers to go round.
+    const extra = g.mode === 'party' ? Math.min(4, Math.ceil(g.players.length / 2)) : 0;
+    const cap = (!playing ? 3 : g.elapsed < 10 ? 3 : g.elapsed < 26 ? 4 : 5) + extra;
     if (waiting < cap) spawnTarget(g);
     g.timers.target = playing ? rand(0.55, 1.25) : rand(1.1, 2.2);
   }

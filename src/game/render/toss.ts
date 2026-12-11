@@ -1,6 +1,7 @@
-import { ORIGIN_Y } from '../constants';
+import { ORIGIN_Y, TOSS_COOLDOWN } from '../constants';
+import { nextMultiplier } from '../sim/scoring';
 import { apexFor, landingPoint, tossOrigin } from '../sim/tickets';
-import type { Game } from '../types';
+import type { Aim, Game, Player } from '../types';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -41,38 +42,48 @@ export function drawTickets(c: Ctx, g: Game) {
     c.beginPath();
     c.ellipse(k.x, k.y + 3, 9, 3.5, 0, 0, Math.PI * 2);
     c.fill();
+    if (k.color) {
+      // Party mode: a neon halo says whose ticket this is.
+      c.strokeStyle = k.color;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(k.x, k.y - k.z, 16, 0, Math.PI * 2);
+      c.stroke();
+    }
     const flip = Math.cos(k.spin * 1.3);
     drawTicketShape(c, k.x, k.y - k.z, k.spin * 0.5, 1.3 - t * 0.4, Math.abs(flip) < 0.3 ? 0.3 : flip);
   }
 }
 
-/** Dotted arc preview plus the dashed landing ring. */
-export function drawAim(c: Ctx, g: Game) {
-  if (!g.aim || g.phase !== 'playing') return;
-  const o = tossOrigin(g);
-  const l = landingPoint(g, g.aim);
+/** Dotted arc preview plus the dashed landing ring, in the player's color. */
+function drawRing(c: Ctx, g: Game, aim: Aim, p: Player | null) {
+  const o = tossOrigin(g, p);
+  const l = landingPoint(g, aim, p);
   const apex = apexFor(l.dist);
-  const hot = g.aim.power > 0.97;
+  const hot = aim.power > 0.97;
+  const color = p ? p.color : hot ? '#ffd166' : '#ffffff';
 
-  c.fillStyle = 'rgba(255,255,255,0.75)';
+  c.fillStyle = color;
+  c.globalAlpha = 0.75;
   for (let i = 1; i <= 11; i++) {
     const t = i / 12;
     c.beginPath();
     c.arc(o.x + (l.x - o.x) * t, o.y + (l.y - o.y) * t - 4 * apex * t * (1 - t), 2.1, 0, Math.PI * 2);
     c.fill();
   }
+  c.globalAlpha = 1;
 
   c.save();
   c.translate(l.x, l.y);
   c.lineWidth = 5;
-  c.strokeStyle = 'rgba(10,6,24,0.45)';
+  c.strokeStyle = 'rgba(10,6,24,0.5)';
   c.setLineDash([8, 6]);
   c.lineDashOffset = -g.clock * 36;
   c.beginPath();
   c.arc(0, 0, 21, 0, Math.PI * 2);
   c.stroke();
-  c.lineWidth = 2.6;
-  c.strokeStyle = hot ? '#ffd166' : '#ffffff';
+  c.lineWidth = 2.8;
+  c.strokeStyle = color;
   c.stroke();
   c.setLineDash([]);
   c.fillStyle = '#ff7a1a';
@@ -81,19 +92,69 @@ export function drawAim(c: Ctx, g: Game) {
   c.fill();
   c.restore();
 
-  c.font = '800 13px system-ui, sans-serif';
-  c.textAlign = 'left';
   c.textBaseline = 'middle';
-  c.fillStyle = hot ? '#ffd166' : 'rgba(255,255,255,0.9)';
-  c.fillText(`${Math.round(g.aim.power * 100)}%`, o.x + 44, o.y + 4);
+  if (p) {
+    c.font = '900 12px ui-monospace, Menlo, monospace';
+    c.textAlign = 'center';
+    c.lineWidth = 3;
+    c.strokeStyle = 'rgba(10,6,24,0.85)';
+    c.strokeText(p.initials, l.x, l.y - 32);
+    c.fillStyle = color;
+    c.fillText(p.initials, l.x, l.y - 32);
+  } else {
+    c.font = '800 13px system-ui, sans-serif';
+    c.textAlign = 'left';
+    c.fillStyle = hot ? '#ffd166' : 'rgba(255,255,255,0.9)';
+    c.fillText(`${Math.round(aim.power * 100)}%`, o.x + 44, o.y + 4);
+  }
 }
 
-/** The parking-enforcement cart you toss from, seen from behind. */
-export function drawCart(c: Ctx, g: Game) {
-  const x = g.view.w / 2;
-  const y = ORIGIN_Y + 70;
+export function drawAim(c: Ctx, g: Game) {
+  if (g.phase !== 'playing') return;
+  if (g.mode === 'party') {
+    for (const p of g.players) if (p.aim) drawRing(c, g, p.aim, p);
+  } else if (g.aim) {
+    drawRing(c, g, g.aim, null);
+  }
+}
+
+/** Party mode: a neon launcher per phone, with initials, score and streak. */
+function drawLauncher(c: Ctx, g: Game, p: Player) {
+  const o = tossOrigin(g, p);
   c.save();
-  c.translate(x, y);
+  c.translate(o.x, o.y + 44);
+  c.shadowColor = p.color;
+  c.shadowBlur = 14;
+  c.fillStyle = '#17122e';
+  c.strokeStyle = p.color;
+  c.lineWidth = 3;
+  c.beginPath();
+  c.arc(0, 0, 22, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  c.shadowBlur = 0;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = p.color;
+  c.font = '900 13px ui-monospace, Menlo, monospace';
+  c.fillText(p.initials, 0, 1);
+  c.fillStyle = '#fff7ea';
+  c.font = '800 13px system-ui, sans-serif';
+  const mult = nextMultiplier(p);
+  c.fillText(`${p.score.toLocaleString()}${mult > 1 ? `  ×${mult}` : ''}`, 0, 38);
+  c.restore();
+
+  if (g.phase !== 'playing' || g.timeLeft <= 0 || g.clock - p.lastToss < TOSS_COOLDOWN) return;
+  const pull = p.aim ? p.aim.power * 18 : 0;
+  const a = p.aim?.angle ?? 0;
+  drawTicketShape(c, o.x - Math.sin(a) * pull, ORIGIN_Y + Math.cos(a) * pull, a, 1.2);
+}
+
+/** Solo mode: the parking-enforcement cart you toss from, seen from behind. */
+function drawSoloCart(c: Ctx, g: Game) {
+  const x = g.view.w / 2;
+  c.save();
+  c.translate(x, ORIGIN_Y + 70);
   c.fillStyle = 'rgba(8,6,20,0.45)';
   c.beginPath();
   c.ellipse(0, 2, 44, 8, 0, 0, Math.PI * 2);
@@ -141,4 +202,12 @@ export function drawCart(c: Ctx, g: Game) {
   const pull = g.aim ? g.aim.power * 18 : 0;
   const a = g.aim?.angle ?? 0;
   drawTicketShape(c, x - Math.sin(a) * pull, ORIGIN_Y + Math.cos(a) * pull, a, 1.3);
+}
+
+export function drawCart(c: Ctx, g: Game) {
+  if (g.mode === 'party') {
+    for (const p of g.players) drawLauncher(c, g, p);
+  } else {
+    drawSoloCart(c, g);
+  }
 }

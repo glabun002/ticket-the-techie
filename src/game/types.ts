@@ -1,4 +1,5 @@
 export type Phase = 'attract' | 'playing' | 'over';
+export type GameMode = 'solo' | 'party';
 
 export type HoodId = 'presidio' | 'mission' | 'northbeach' | 'soma' | 'hayes' | 'castro';
 export type LaneId = 'far' | 'shuttle' | 'muni' | 'bike' | 'walk';
@@ -77,6 +78,9 @@ export interface Ticket {
   windV: number;
   spin: number;
   magnet: { id: number; from: number; near: boolean } | null;
+  /** Party mode: the player who tossed it, and their neon color. */
+  owner: string | null;
+  color: string | null;
   x: number;
   y: number;
   z: number;
@@ -135,8 +139,57 @@ export interface View {
   scale: number;
 }
 
+/** Everything that is scored. The Game itself is the tally in Solo mode and the team total in Party mode. */
+export interface Tally {
+  score: number;
+  streak: number;
+  bestStreak: number;
+  hits: number;
+  tosses: number;
+  muniHits: number;
+}
+
+/** A phone controller seated in a party room. */
+export interface Player extends Tally {
+  id: string;
+  /** 0..7: picks the neon color. */
+  slot: number;
+  initials: string;
+  color: string;
+  /** Smoothed aim that is drawn; eases toward aimTarget every frame. */
+  aim: Aim | null;
+  /** Latest aim received from the phone (about 8 per second). */
+  aimTarget: Aim | null;
+  aimAt: number;
+  lastToss: number;
+}
+
+export type PadFxKind = 'hit' | 'snag' | 'miss' | 'muni' | 'tow';
+
+/** Feedback for one phone: what its ticket just did. */
+export interface PadFx {
+  player: string;
+  kind: PadFxKind;
+  points: number;
+  mult: number;
+  score: number;
+}
+
+export interface PlayerResult {
+  id: string;
+  initials: string;
+  color: string;
+  score: number;
+  hits: number;
+  tosses: number;
+  bestStreak: number;
+}
+
 export interface Game {
   phase: Phase;
+  mode: GameMode;
+  players: Player[];
+  padFx: PadFx[];
   hood: HoodId;
   initials: string;
   view: View;
@@ -159,7 +212,8 @@ export interface Game {
   aim: Aim | null;
   cooldown: number;
   shake: number;
-  wind: { mph: number; target: number; timer: number };
+  /** boost: extra mph whipped up by Crowd Mode foghorns; decays on its own. */
+  wind: { mph: number; target: number; timer: number; boost: number };
   fogLevel: number;
   fogAnnounced: boolean;
   timers: { traffic: number; target: number; muni: number };
@@ -169,6 +223,8 @@ export interface Game {
 }
 
 export interface RoundResult {
+  mode: GameMode;
+  players: PlayerResult[];
   initials: string;
   hood: HoodId;
   score: number;

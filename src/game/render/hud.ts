@@ -98,7 +98,7 @@ export function drawHud(c: Ctx, g: Game) {
   c.textAlign = 'left';
   c.fillStyle = DIM;
   c.font = `700 10px ${FONT}`;
-  c.fillText('SCORE', 16, 24);
+  c.fillText(g.mode === 'party' ? 'TEAM SCORE' : 'SCORE', 16, 24);
   c.fillStyle = '#fff7ea';
   c.font = `900 28px ${FONT}`;
   c.fillText(g.score.toLocaleString(), 16, 52);
@@ -112,6 +112,19 @@ export function drawHud(c: Ctx, g: Game) {
   c.fillStyle = urgent ? '#ff5a4a' : '#fff7ea';
   c.font = `900 ${32 * pulse}px ${FONT}`;
   c.fillText(`0:${String(Math.ceil(g.timeLeft)).padStart(2, '0')}`, W / 2, 54);
+
+  if (g.mode === 'party') {
+    // Streaks are per player in party mode and shown at each launcher instead.
+    c.textAlign = 'right';
+    c.fillStyle = DIM;
+    c.font = `700 10px ${FONT}`;
+    c.fillText('OFFICERS', W - 16, 24);
+    c.fillStyle = '#fff7ea';
+    c.font = `900 28px ${FONT}`;
+    c.fillText(String(g.players.length), W - 16, 52);
+    drawWind(c, g);
+    return;
+  }
 
   const mult = nextMultiplier(g);
   const hue = mult >= MAX_MULT ? '#ffd166' : mult > 1 ? '#ff7a1a' : '#fff7ea';

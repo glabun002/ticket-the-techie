@@ -1,5 +1,5 @@
 import { ROUND_SECONDS, WORLD_H } from '../constants';
-import type { FogPuff, Game, HoodId, RoundResult } from '../types';
+import type { FogPuff, Game, GameMode, HoodId, RoundResult } from '../types';
 
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -22,6 +22,9 @@ function makeFog(w: number): FogPuff[] {
 export function createGame(hood: HoodId): Game {
   return {
     phase: 'attract',
+    mode: 'solo',
+    players: [],
+    padFx: [],
     hood,
     initials: 'SFM',
     view: { w: 400, h: WORLD_H, scale: 1 },
@@ -44,7 +47,7 @@ export function createGame(hood: HoodId): Game {
     aim: null,
     cooldown: 0,
     shake: 0,
-    wind: { mph: 0, target: 0, timer: 0 },
+    wind: { mph: 0, target: 0, timer: 0, boost: 0 },
     fogLevel: 0,
     fogAnnounced: false,
     timers: { traffic: 0, target: 0.6, muni: 5 },
@@ -62,8 +65,16 @@ export function setView(g: Game, cssW: number, cssH: number) {
   g.view = { w, h: WORLD_H, scale };
 }
 
-export function startRound(g: Game, initials: string, hood: HoodId) {
+export function startRound(g: Game, initials: string, hood: HoodId, mode: GameMode = 'solo') {
   g.phase = 'playing';
+  g.mode = mode;
+  if (mode === 'solo') g.players = [];
+  for (const p of g.players) {
+    Object.assign(p, { score: 0, streak: 0, bestStreak: 0, hits: 0, tosses: 0, muniHits: 0 });
+    p.aim = p.aimTarget = null;
+    p.lastToss = -1;
+  }
+  g.padFx = [];
   g.initials = initials;
   g.hood = hood;
   g.elapsed = 0;
@@ -85,7 +96,7 @@ export function startRound(g: Game, initials: string, hood: HoodId) {
   g.aim = null;
   g.cooldown = 0;
   g.shake = 0;
-  g.wind = { mph: 0, target: 0, timer: 0 };
+  g.wind = { mph: 0, target: 0, timer: 0, boost: 0 };
   g.fogLevel = 0;
   g.fogAnnounced = false;
   g.timers.target = 0.1;
@@ -95,6 +106,16 @@ export function startRound(g: Game, initials: string, hood: HoodId) {
 
 export function summarize(g: Game): RoundResult {
   return {
+    mode: g.mode,
+    players: g.players.map((p) => ({
+      id: p.id,
+      initials: p.initials,
+      color: p.color,
+      score: p.score,
+      hits: p.hits,
+      tosses: p.tosses,
+      bestStreak: p.bestStreak,
+    })),
     initials: g.initials,
     hood: g.hood,
     score: g.score,
