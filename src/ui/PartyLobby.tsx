@@ -28,6 +28,8 @@ export function PartyLobby({ code, hood, roster, onStart, onExit }: Props) {
     });
   }, [url]);
 
+  // A QR code pointing at localhost only works on this machine.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   const players = roster.filter((r) => r.slot >= 0);
   const crowd = roster.length - players.length;
 
@@ -42,7 +44,11 @@ export function PartyLobby({ code, hood, roster, onStart, onExit }: Props) {
           <p className="lobby-code" aria-label={`Room code ${code}`}>
             {code}
           </p>
-          <p className="lobby-url">Scan to turn your phone into a ticket launcher</p>
+          <p className="lobby-url">
+            {local
+              ? "Phones can't reach localhost. Open this page from your LAN address or a deployed URL, then host again."
+              : 'Scan to turn your phone into a ticket launcher'}
+          </p>
 
           <ul className="seats">
             {Array.from({ length: MAX_PLAYERS }, (_, slot) => {

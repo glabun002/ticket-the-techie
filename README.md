@@ -49,8 +49,12 @@ shows where the ticket lands in still air.
 5. At the end of the shift the big screen ranks the officers, posts one leaderboard row per phone
    that scored, and offers a downloadable **SFMTA Violation Citation** PNG (Solo rounds too).
 
-Phones must be able to reach the host's origin, so use a deployed URL or the dev server's LAN
-address (the dev server listens on the LAN).
+Phones must be able to reach the host's origin, so open the big screen from a deployed URL or the
+dev server's LAN address (it listens on the LAN), not `localhost`. The lobby warns you if you forget.
+
+One Realtime lesson baked into the design: the server closes a channel whose client calls
+`track()` too often (`Client presence rate limit exceeded`). So presence only says who is in the
+room, and anything that changes often, like the seating chart, goes over Broadcast.
 
 ## How Supabase is used
 
@@ -60,7 +64,8 @@ address (the dev server listens on the LAN).
 | Scores | `scores` table; RLS allows an insert only where `auth.uid() = user_id` |
 | SF Neighborhood Enforcement War | `city_totals`, incremented by a `SECURITY DEFINER` trigger after each score insert; clients can only read it |
 | Live Top 10 and bar chart | Realtime `postgres_changes` on both tables, unsubscribed while the tab is hidden |
-| Lobby roster and seat assignment | Realtime Presence on `room:CODE:state` |
+| Lobby roster (who is in the room) | Realtime Presence on `room:CODE:state`, tracked once per device |
+| Seating chart, round clock, scores | Realtime Broadcast on `room:CODE:state`, once a second and on every change |
 | Aim (8 Hz), throws, foghorn taps, hit feedback | Realtime Broadcast on `room:CODE:pad:PLAYER_ID` |
 
 The schema, policies, trigger and publication setup are in [`supabase/schema.sql`](supabase/schema.sql).
